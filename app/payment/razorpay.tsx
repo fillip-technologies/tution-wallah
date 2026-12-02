@@ -5,6 +5,7 @@ import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -411,7 +412,7 @@ function buildRazorpayHTML({
               upi: {
                 name: "Pay via UPI",
                 instruments: [
-                  { method: "upi", flow: "collect" }
+                  { method: "upi" }
                 ]
               }
             },
@@ -606,6 +607,54 @@ export default function RazorpayScreen() {
 
   // ─── Verifying Overlay ───────────────────────────────────────────────────────
 
+  // Intercept deep links (gpay://, upi://, phonepe://, paytmmp://, intent://)
+  const handleShouldStartLoadWithRequest = (request: { url: string }) => {
+    const { url } = request;
+
+    // Allow standard web URLs to load inside WebView
+    if (
+      url.startsWith("http://") ||
+      url.startsWith("https://") ||
+      url.startsWith("about:blank") ||
+      url.startsWith("data:")
+    ) {
+      return true;
+    }
+
+    // Stop internal loading spinner so it never gets stuck
+    setWebViewLoading(false);
+
+    // Handle Android intent:// links
+    if (url.startsWith("intent://")) {
+      const schemeMatch = url.match(/scheme=([^;]+)/);
+      const fallbackScheme = schemeMatch ? schemeMatch[1] : "upi";
+      const cleanUrl = url
+        .replace(/^intent:\/\//, `${fallbackScheme}://`)
+        .split("#Intent;")[0];
+
+      Linking.openURL(cleanUrl).catch(() => {
+        Linking.openURL(url).catch(() => {
+          Alert.alert(
+            "Unable to Open UPI App",
+            "Could not open the selected payment app. Please use QR Scanner or enter your UPI ID."
+          );
+        });
+      });
+    } else {
+      // Standard UPI schemes like gpay://, upi://, phonepe://, paytmmp://
+      Linking.openURL(url).catch((err) => {
+        console.warn("Could not open payment app deep link:", url, err);
+        Alert.alert(
+          "Payment App Not Found",
+          "Could not open the payment application. Please ensure it is installed or use QR Scanner."
+        );
+      });
+    }
+
+    // Prevent WebView from trying to load custom schemes internally and throwing ERR_UNKNOWN_URL_SCHEME
+    return false;
+  };
+
   if (verifying) {
     return (
       <View style={styles.overlayContainer}>
@@ -636,7 +685,7 @@ export default function RazorpayScreen() {
       <WebView
         ref={webViewRef}
         source={{ html: htmlContent, baseUrl: "https://tutionwalah.com" }}
-        originWhitelist={["*"]}
+        originWhitelist={["*", "gpay://*", "upi://*", "phonepe://*", "paytmmp://*", "intent://*"]}
         javaScriptEnabled
         domStorageEnabled
         sharedCookiesEnabled
@@ -646,10 +695,14 @@ export default function RazorpayScreen() {
         mixedContentMode="always"
         allowFileAccess
         setSupportMultipleWindows={false}
+        onShouldStartLoadWithRequest={handleShouldStartLoadWithRequest}
         onMessage={handleMessage}
         onLoadStart={() => setWebViewLoading(true)}
         onLoadEnd={() => setWebViewLoading(false)}
-        onError={(e) => console.warn("WebView error:", e.nativeEvent)}
+        onError={(e) => {
+          setWebViewLoading(false);
+          console.warn("WebView error:", e.nativeEvent);
+        }}
         style={{ flex: 1 }}
       />
 

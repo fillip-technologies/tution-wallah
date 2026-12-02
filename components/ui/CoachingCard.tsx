@@ -1,6 +1,5 @@
 import React from "react";
 import { cleanSubjectName } from "@/utils/subject";
-import Entypo from "@expo/vector-icons/Entypo";
 import { Ionicons } from "@expo/vector-icons";
 import logo from "@/assets/images/splash-logo.png";
 import { Image, Text, TouchableOpacity, View } from "react-native";
@@ -39,8 +38,7 @@ export default function CoachingCard({ center, onPress }: Props) {
     feeText = String(center.price);
   }
 
-  // Location / Contact mappings from backend fields
-  const contactPhone = center?.phone || center?.mobile || null;
+  // Location mappings from backend fields
   const addressText = center?.full_address || center?.address || center?.city || null;
   const ratingText = center?.rating ? String(center.rating) : "4.8";
   const reviewsText =
@@ -108,16 +106,6 @@ export default function CoachingCard({ center, onPress }: Props) {
                 {reviewsText}
               </Text>
             </View>
-
-            {/* Phone Number */}
-            {contactPhone && (
-              <View className="flex-row items-center mt-1.5">
-                <Entypo name="phone" size={12} color="#64748b" />
-                <Text className="text-xs text-tertiary ml-1.5">
-                  {contactPhone}
-                </Text>
-              </View>
-            )}
 
             {/* Address */}
             {addressText && (
