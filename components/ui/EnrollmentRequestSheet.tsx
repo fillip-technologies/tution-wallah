@@ -44,20 +44,21 @@ export default function EnrollmentRequestSheet({
           }}
         >
           <Text style={{ fontSize: 20, fontWeight: "700", color: "#303841" }}>
-            Request to Enroll
+            Request Tuition
           </Text>
           <Text style={{ fontSize: 14, color: "#64748b", marginTop: 6 }}>
             {courseName}
           </Text>
           <Text style={{ fontSize: 13, color: "#64748b", marginTop: 12 }}>
-            The institute will review your request. Once approved, you can pay
-            and complete your enrollment.
+            {
+              "Your request goes to our Tuition Coordinator, who will confirm this teacher's availability, timing and fee. You'll get a proposal to accept before paying."
+            }
           </Text>
 
           <TextInput
             value={note}
             onChangeText={setNote}
-            placeholder="Add a note for the institute (optional)"
+            placeholder="Class, preferred timing, location, budget (optional)"
             placeholderTextColor="#94a3b8"
             multiline
             maxLength={500}
