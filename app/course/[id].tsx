@@ -5,6 +5,9 @@ import EnrollmentRequestSheet from "@/components/ui/EnrollmentRequestSheet";
 import {
   cancelEnrollmentRequest,
   EnrollmentRequest,
+  errorMessage,
+  IN_PROGRESS,
+  isEnrolled,
   requestEnrollment,
 } from "@/services/enrollmentService";
 import { useGetApiData } from "@/hooks";
@@ -352,9 +355,8 @@ export default function CourseDetail() {
     studentToken && activeSubject ? `/enrollment/status/${activeSubject.id}` : undefined
   );
   const enrollment: EnrollmentRequest | null = enrollData?.data ?? null;
-  const enrollStatus = enrollment?.status ?? "none";
 
-  // Refresh status when coming back to this screen (e.g. after institute approval)
+  // Refresh status when coming back to this screen (e.g. after the coordinator proposes a teacher)
   useFocusEffect(
     React.useCallback(() => {
       void refetchEnroll();
@@ -368,9 +370,12 @@ export default function CourseDetail() {
       await requestEnrollment(activeSubject.id, note);
       setRequestVisible(false);
       await refetchEnroll();
-      Alert.alert("Request Sent", "You can pay once the institute approves your request.");
+      Alert.alert(
+        "Request Sent",
+        "Our tuition coordinator will confirm this teacher's availability and send you a proposal. Track it under Requests."
+      );
     } catch (e: any) {
-      Alert.alert("Could not send request", e?.response?.data?.message || "Please try again.");
+      Alert.alert("Could not send request", errorMessage(e));
       void refetchEnroll();
     } finally {
       setSubmitting(false);
@@ -379,7 +384,7 @@ export default function CourseDetail() {
 
   const handleCancelRequest = () => {
     if (!enrollment) return;
-    Alert.alert("Cancel request?", "Your request to the institute will be withdrawn.", [
+    Alert.alert("Cancel request?", "Your tuition request will be withdrawn.", [
       { text: "Keep", style: "cancel" },
       {
         text: "Cancel Request",
@@ -617,20 +622,9 @@ export default function CourseDetail() {
         </View>
       </ScrollView>
 
-      {/* ── Sticky Enroll Button (depends on request status) ─────────────── */}
+      {/* ── Sticky Request Button (depends on request status) ────────────── */}
       <View style={{ position: "absolute", bottom: 20, left: 20, right: 20 }}>
-        {enrollStatus === "rejected" && enrollment?.reject_reason ? (
-          <Text style={{ textAlign: "center", color: "#B92124", marginBottom: 8, fontSize: 13 }}>
-            Request declined: {enrollment.reject_reason}
-          </Text>
-        ) : null}
-        {enrollStatus === "expired" ? (
-          <Text style={{ textAlign: "center", color: "#92400e", marginBottom: 8, fontSize: 13 }}>
-            Your approval expired. Please send a new request.
-          </Text>
-        ) : null}
-
-        {enrollStatus === "pending" ? (
+        {enrollment && IN_PROGRESS.includes(enrollment.status) ? (
           <>
             <View
               style={{
@@ -646,20 +640,25 @@ export default function CourseDetail() {
               }}
             >
               <ActivityIndicator size="small" color="#92400e" />
-              <Text style={{ color: "#92400e", fontSize: 16, fontWeight: "600" }}>
-                Request Sent – Awaiting Approval
+              <Text style={{ color: "#92400e", fontSize: 15, fontWeight: "600" }}>
+                Request Sent – Coordinator Confirming
               </Text>
             </View>
             <TouchableOpacity onPress={handleCancelRequest} style={{ alignItems: "center", paddingVertical: 8 }}>
               <Text style={{ color: "#64748b", fontSize: 13 }}>Cancel request</Text>
             </TouchableOpacity>
           </>
-        ) : enrollStatus === "approved" ? (
+        ) : enrollment?.can_respond ? (
           <Button
-            title={`Approved – Pay ₹${Math.ceil(enrollment?.amount ?? coursePrice)} & Enroll`}
+            title="Teacher Proposed – Review in Requests"
+            onPress={() => router.push("/(students)/requests")}
+          />
+        ) : enrollment?.can_pay ? (
+          <Button
+            title={`Pay ₹${Math.ceil(enrollment.amount_payable ?? 0)} & Start Classes`}
             onPress={() => setPaymentVisible(true)}
           />
-        ) : enrollStatus === "paid" ? (
+        ) : isEnrolled(enrollment?.status) ? (
           <View
             style={{
               backgroundColor: "#dcfce7",
@@ -669,15 +668,19 @@ export default function CourseDetail() {
               marginBottom: 24,
             }}
           >
-            <Text style={{ color: "#166534", fontSize: 17, fontWeight: "600" }}>✓ Enrolled</Text>
+            <Text style={{ color: "#166534", fontSize: 16, fontWeight: "600" }}>
+              {enrollment?.proposal?.is_alternative && enrollment.institute_name
+                ? `✓ Classes active with ${enrollment.institute_name}`
+                : "✓ Classes Active"}
+            </Text>
           </View>
         ) : (
           <Button
             title={
-              enrollStatus === "none"
+              !enrollment
                 ? activeSubject
-                  ? `Request to Enroll in ${cleanSubjectName(activeSubject.subject_name)}`
-                  : "Request to Enroll"
+                  ? `Request Tuition – ${cleanSubjectName(activeSubject.subject_name)}`
+                  : "Request Tuition"
                 : "Request Again"
             }
             onPress={() => {
@@ -699,15 +702,15 @@ export default function CourseDetail() {
         onSubmit={handleSendRequest}
       />
 
-      {/* ── Payment Bottom Sheet (only reachable once approved) ──────────── */}
-      {enrollment ? (
+      {/* ── Payment Bottom Sheet (only after the student accepted a proposal) ── */}
+      {enrollment?.can_pay ? (
         <PaymentBottomSheet
           visible={paymentVisible}
           onClose={() => setPaymentVisible(false)}
           enrollmentRequestId={enrollment.id}
-          courseId={id}
-          courseName={courseName}
-          coursePrice={Math.ceil(enrollment.amount ?? (isNaN(coursePrice) ? 0 : coursePrice))}
+          courseId={String(enrollment.subject_id)}
+          courseName={`${enrollment.institute_name ?? ""} — ${enrollment.subject_name ?? ""}`}
+          coursePrice={Math.ceil(enrollment.amount_payable ?? 0)}
           currency="INR"
         />
       ) : null}
